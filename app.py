@@ -81,53 +81,57 @@ def find_local_vocab_file():
 # ---------------------------------------------------------------------------
 # 2. Multiple-Choice Distractor Builder
 # ---------------------------------------------------------------------------
-def make_multiple_choice_options(current_card, pool_entries):
-    """Return 4 shuffled choices prioritizing the same day, then same unit."""
+def make_multiple_choice_options(current_card, pool_entries, avoid_pos=None):
+    """Return 4 shuffled choices with fresh, believable distractors and varied answer letters."""
     current_term = current_card["term"]
     current_key = current_term.lower()
     current_unit = current_card["unit"]
     current_day = current_card["day"]
-    is_multi_word = len(current_term.split()) > 1
+    word_count = len(current_term.split())
+    is_multi_word = word_count > 1
 
-    same_day_pool = []
-    same_unit_pool = []
-    other_pool = []
-    seen = {current_key}
-
+    # Deduplicate candidate terms and tag their relation to the target card
+    candidates = {}
     for entry in pool_entries:
         t = entry["term"]
         k = t.lower()
-        if k in seen:
+        if k == current_key:
             continue
-        seen.add(k)
-
-        if entry["unit"] == current_unit and entry["day"] == current_day:
-            same_day_pool.append(t)
-        elif entry["unit"] == current_unit:
-            same_unit_pool.append(t)
+        same_unit = entry["unit"] == current_unit
+        same_day = same_unit and (entry["day"] == current_day)
+        if k not in candidates:
+            candidates[k] = {"term": t, "same_day": same_day, "same_unit": same_unit}
         else:
-            other_pool.append(t)
+            candidates[k]["same_day"] |= same_day
+            candidates[k]["same_unit"] |= same_unit
 
-    def pick_from(candidates, needed):
-        if needed <= 0 or not candidates:
-            return []
-        matching_style = [c for c in candidates if (len(c.split()) > 1) == is_multi_word]
-        other_style = [c for c in candidates if (len(c.split()) > 1) != is_multi_word]
-        random.shuffle(matching_style)
-        random.shuffle(other_style)
-        return (matching_style + other_style)[:needed]
+    # Stay inside the same unit whenever it has at least 3 distractors
+    same_unit_list = [c for c in candidates.values() if c["same_unit"]]
+    active_pool = same_unit_list if len(same_unit_list) >= 3 else list(candidates.values())
 
-    distractors = []
-    for tier in (same_day_pool, same_unit_pool, other_pool):
-        if len(distractors) >= 3:
-            break
-        needed = 3 - len(distractors)
-        picks = pick_from(tier, needed)
-        picks = [p for p in picks if p.lower() not in {d.lower() for d in distractors}]
-        distractors.extend(picks)
+    # Weighted random sampling without replacement (Efraimidis–Spirakis)
+    scored = []
+    for item in active_pool:
+        t = item["term"]
+        t_words = len(t.split())
+        w = 6.0 if item["same_day"] else (2.0 if item["same_unit"] else 0.5)
+        if (t_words > 1) == is_multi_word:
+            w *= 1.8
+        if abs(t_words - word_count) <= 1:
+            w *= 1.3
+        scored.append((random.random() ** (1.0 / w), t))
 
-    choices = [current_term] + distractors[:3]
+    scored.sort(key=lambda x: x[0], reverse=True)
+    distractors = [t for _, t in scored[:3]]
+
+    choices = [current_term] + distractors
     random.shuffle(choices)
+
+    # Avoid putting the correct answer on the exact same letter twice in a row
+    if avoid_pos is not None and len(choices) > 1 and choices.index(current_term) == avoid_pos:
+        other_idx = random.choice([i for i in range(len(choices)) if i != avoid_pos])
+        choices[avoid_pos], choices[other_idx] = choices[other_idx], choices[avoid_pos]
+
     return choices
 
 
@@ -156,6 +160,8 @@ def init_state():
         "drawn_ids": [],
         "current_card_idx": None,
         "current_choices": [],
+        "last_correct_idx": None,
+        "draw_count": 0,
         "answered": False,
         "selected_choice": None,
         "score": 0,
@@ -173,6 +179,7 @@ def reset_deck():
     st.session_state.drawn_ids = []
     st.session_state.current_card_idx = None
     st.session_state.current_choices = []
+    st.session_state.last_correct_idx = None
     st.session_state.answered = False
     st.session_state.selected_choice = None
 
@@ -322,11 +329,15 @@ def draw_next_card():
         st.session_state.current_card_idx = None
         return
     chosen = random.choice(avail)
+    card = filtered_deck[chosen]
+    choices = make_multiple_choice_options(
+        card, all_entries, avoid_pos=st.session_state.last_correct_idx
+    )
     st.session_state.drawn_ids.append(chosen)
     st.session_state.current_card_idx = chosen
-    st.session_state.current_choices = make_multiple_choice_options(
-        filtered_deck[chosen], all_entries
-    )
+    st.session_state.current_choices = choices
+    st.session_state.last_correct_idx = choices.index(card["term"])
+    st.session_state.draw_count += 1
     st.session_state.answered = False
     st.session_state.selected_choice = None
 
@@ -374,7 +385,7 @@ if st.session_state.current_card_idx is not None:
 
         if st.button(
             btn_label,
-            key=f"choice_{st.session_state.current_card_idx}_{lbl}",
+            key=f"choice_{st.session_state.draw_count}_{lbl}",
             use_container_width=True,
             disabled=st.session_state.answered,
         ):
