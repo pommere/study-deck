@@ -1,10 +1,12 @@
 import os
+import re
 import glob
 import base64
 import random
 import streamlit as st
 
-LOGO_PATH = os.path.join(os.path.dirname(__file__), "cofo-logo.jpg")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+LOGO_PATH = os.path.join(BASE_DIR, "cofo-logo.jpg")
 
 st.set_page_config(
     page_title="Physics Lexicon Quiz",
@@ -21,6 +23,7 @@ def parse_vocab_txt(text):
     entries = []
     current_unit = "General"
     current_day = ""
+    current_day_num = None
 
     for raw_line in text.splitlines():
         stripped = raw_line.strip()
@@ -31,8 +34,9 @@ def parse_vocab_txt(text):
             current_unit = stripped.strip("=").strip()
         elif stripped.startswith("---") and stripped.endswith("---"):
             current_day = stripped.strip("-").strip()
+            m_day = re.match(r"Day\s+(\d+)", current_day)
+            current_day_num = int(m_day.group(1)) if m_day else None
         elif raw_line.startswith((" ", "\t")) and entries:
-            # Indented continuation line (e.g., sub-bullets on multi-line definitions)
             prev_def = entries[-1]["definition"]
             entries[-1]["definition"] = f"{prev_def}\n{stripped}" if prev_def else stripped
         elif "|" in stripped:
@@ -41,6 +45,7 @@ def parse_vocab_txt(text):
                 {
                     "unit": current_unit,
                     "day": current_day,
+                    "day_num": current_day_num,
                     "term": term.strip(),
                     "definition": definition.strip(),
                 }
@@ -50,9 +55,11 @@ def parse_vocab_txt(text):
 
 
 def find_local_vocab_file():
-    if os.path.exists("vocab.txt"):
-        return "vocab.txt"
-    for path in sorted(glob.glob("*.txt")):
+    preferred = os.path.join(BASE_DIR, "vocab.txt")
+    if os.path.exists(preferred):
+        return preferred
+    candidates = sorted(glob.glob(os.path.join(BASE_DIR, "*.txt")) + glob.glob("*.txt"))
+    for path in candidates:
         try:
             with open(path, "r", encoding="utf-8", errors="ignore") as f:
                 sample = f.read(4000)
@@ -122,14 +129,6 @@ def make_multiple_choice_options(current_card, pool_entries):
 st.markdown(
     """
     <style>
-    .vocab-card {
-        border: 2px solid rgba(128, 128, 128, 0.3);
-        border-radius: 16px;
-        padding: 1.15rem 1.25rem;
-        margin-top: 0.5rem;
-        margin-bottom: 0.85rem;
-        background: rgba(128, 128, 128, 0.05);
-    }
     .unit-badge {
         font-size: 0.80rem;
         font-weight: 700;
@@ -162,10 +161,18 @@ def init_state():
             st.session_state[k] = v
 
 
+def reset_deck():
+    st.session_state.drawn_ids = []
+    st.session_state.current_card_idx = None
+    st.session_state.current_choices = []
+    st.session_state.answered = False
+    st.session_state.selected_choice = None
+
+
 init_state()
 
 # ---------------------------------------------------------------------------
-# 4. Load Vocab Deck
+# 4. Header & Load Vocab Deck
 # ---------------------------------------------------------------------------
 if os.path.exists(LOGO_PATH):
     with open(LOGO_PATH, "rb") as img_file:
@@ -183,7 +190,7 @@ if os.path.exists(LOGO_PATH):
 else:
     st.title("⚛️ Physics Lexicon Quiz")
 
-st.caption("Choose your units, read the definition, and pick the matching term!")
+st.caption("Choose your units or days, read the definition, and pick the matching term!")
 
 local_file = find_local_vocab_file()
 txt_content = None
@@ -205,28 +212,62 @@ if not all_entries:
     st.error("Could not find any `Term | Definition` entries in the file.")
     st.stop()
 
-unit_names = []
+unit_names = list(dict.fromkeys(e["unit"] for e in all_entries))
+day_map = {}
 for e in all_entries:
-    if e["unit"] not in unit_names:
-        unit_names.append(e["unit"])
+    d_num = e.get("day_num")
+    if d_num is not None and d_num not in day_map:
+        day_map[d_num] = e["day"]
+available_days = list(day_map.keys())
 
 # ---------------------------------------------------------------------------
-# 5. Unit Selector & Deck Controls
+# 5. Scope Selector (All / By Unit / By Day or Day Range) & Deck Controls
 # ---------------------------------------------------------------------------
-with st.expander("⚙️ Select Units & Deck Settings", expanded=(st.session_state.current_card_idx is None)):
-    mode = st.radio(
-        "Deck Scope",
-        ["Comprehensive (All Units 1–5)", "Choose Specific Units (1–5)"],
-        horizontal=True,
-    )
-    if mode == "Comprehensive (All Units 1–5)":
-        selected_units = unit_names
-    else:
+with st.expander("⚙️ Select Units / Days & Deck Settings", expanded=(st.session_state.current_card_idx is None)):
+    scope_options = ["All (Units 1–5)", "By Unit"]
+    if available_days:
+        scope_options.append("By Day(s)")
+
+    mode = st.radio("Deck Scope", scope_options, horizontal=True)
+
+    selected_units = unit_names
+    selected_days = set(available_days)
+
+    if mode == "By Unit":
         selected_units = st.multiselect(
             "Pick one or more units:",
             options=unit_names,
             default=[unit_names[0]],
         )
+    elif mode == "By Day(s)":
+        single_day = st.toggle("Single day only", value=False)
+
+        if single_day or len(available_days) == 1:
+            picked = st.select_slider(
+                "Slide to choose a day:",
+                options=available_days,
+                value=available_days[0],
+                format_func=lambda d: f"Day {d}",
+                key="day_single_slider",
+            )
+            selected_days = {picked}
+            st.caption(f"📘 **{day_map[picked]}**")
+        else:
+            default_end = available_days[min(2, len(available_days) - 1)]  # Defaults to Day 1–3
+            start_d, end_d = st.select_slider(
+                "Slide to choose a day range:",
+                options=available_days,
+                value=(available_days[0], default_end),
+                format_func=lambda d: f"Day {d}",
+                key="day_range_slider",
+            )
+            selected_days = {d for d in available_days if start_d <= d <= end_d}
+            if start_d == end_d:
+                st.caption(f"📘 **{day_map[start_d]}**")
+            else:
+                st.caption(
+                    f"📘 **{day_map[start_d]}** → **{day_map[end_d]}** ({len(selected_days)} days)"
+                )
 
     dedup = st.checkbox(
         "Avoid duplicate term names across units",
@@ -234,29 +275,34 @@ with st.expander("⚙️ Select Units & Deck Settings", expanded=(st.session_sta
         help="Merges terms that appear in more than one day (e.g., Photon, Mole, Work).",
     )
 
-if not selected_units:
+if mode == "By Unit" and not selected_units:
     st.warning("Select at least one unit above to build your deck.")
     st.stop()
 
 filtered_deck = []
 seen_terms = set()
 for entry in all_entries:
-    if entry["unit"] not in selected_units:
-        continue
+    if mode == "By Day(s)":
+        if entry.get("day_num") not in selected_days:
+            continue
+    else:
+        if entry["unit"] not in selected_units:
+            continue
+
     key = entry["term"].lower()
     if dedup and key in seen_terms:
         continue
     seen_terms.add(key)
     filtered_deck.append(entry)
 
-new_filter_key = (tuple(selected_units), dedup)
+new_filter_key = (
+    mode,
+    tuple(sorted(selected_days)) if mode == "By Day(s)" else tuple(selected_units),
+    dedup,
+)
 if st.session_state.filter_key != new_filter_key:
     st.session_state.filter_key = new_filter_key
-    st.session_state.drawn_ids = []
-    st.session_state.current_card_idx = None
-    st.session_state.current_choices = []
-    st.session_state.answered = False
-    st.session_state.selected_choice = None
+    reset_deck()
 
 total_cards = len(filtered_deck)
 remaining_indices = [i for i in range(total_cards) if i not in st.session_state.drawn_ids]
@@ -282,11 +328,7 @@ with col_info:
     st.markdown(f"**Deck:** `{len(remaining_indices)} / {total_cards}` cards remaining")
 with col_reset:
     if st.button("🔄 Reset", use_container_width=True):
-        st.session_state.drawn_ids = []
-        st.session_state.current_card_idx = None
-        st.session_state.current_choices = []
-        st.session_state.answered = False
-        st.session_state.selected_choice = None
+        reset_deck()
         st.rerun()
 
 if st.session_state.current_card_idx is None:
