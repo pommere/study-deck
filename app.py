@@ -24,22 +24,30 @@ def parse_vocab_txt(text):
     current_unit = "General"
     current_day = ""
     current_day_num = None
+    skip_continuations = False
 
     for raw_line in text.splitlines():
         stripped = raw_line.strip()
-        if not stripped:
+        if not stripped or stripped.startswith(("#", "%")):
+            if not raw_line.startswith((" ", "\t")) and "|" in stripped:
+                skip_continuations = True
             continue
 
         if stripped.startswith("===") and stripped.endswith("==="):
             current_unit = stripped.strip("=").strip()
+            skip_continuations = False
         elif stripped.startswith("---") and stripped.endswith("---"):
             current_day = stripped.strip("-").strip()
             m_day = re.match(r"Day\s+(\d+)", current_day)
             current_day_num = int(m_day.group(1)) if m_day else None
-        elif raw_line.startswith((" ", "\t")) and entries:
+            skip_continuations = False
+        elif raw_line.startswith((" ", "\t")):
+            if skip_continuations or not entries:
+                continue
             prev_def = entries[-1]["definition"]
             entries[-1]["definition"] = f"{prev_def}\n{stripped}" if prev_def else stripped
         elif "|" in stripped:
+            skip_continuations = False
             term, definition = stripped.split("|", 1)
             entries.append(
                 {

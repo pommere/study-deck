@@ -37,7 +37,7 @@ Trailing Zeros | Zeros at the end of a number (e.g., $500$); they are only signi
 
 --- Day 3: Statistics & Uncertainty ---
 Central Limit Theorem | The statistical theory stating that as a sample size grows, its distribution of sample means will approach a normal distribution, regardless of the population's original shape.
-Confidence Interval | A mathematically defined range of values indicating the specific probability that the true, unknown parameter lies within it.
+# Confidence Interval | A mathematically defined range of values indicating the specific probability that the true, unknown parameter lies within it.
 Correlation vs. Causation | Correlation identifies a statistical relationship or pattern between two variables; Causation proves a direct, mechanical cause-and-effect link that correlation alone cannot establish.
 Histogram | A graphical representation that organizes a continuous group of data points into user-specified ranges called bins.
 Mean | [$\mu$ or $\bar{x}$] The arithmetic average of a data set, serving as the central value toward which a true physical measurement gravitates.
@@ -387,8 +387,8 @@ Unit Cell | The smallest identical repeating block of a crystal lattice that con
 Simple Cubic (SC) | The most basic unit cell structure, featuring a cube with atoms located only at the eight corners.
 Body-Centered Cubic (BCC) | A cubic structure featuring atoms at all eight corners plus one lone atom dead center.
 Face-Centered Cubic (FCC) | A cubic structure featuring atoms at all corners plus an atom centered on each flat face.
-Hexagonal Closest-Packed (HCP) | A non-cubic structure utilizing a repeating two-layer (ABAB) pattern.
-Diamond Cubic | A complex, open-framework structure where each atom is bonded to four neighbors.
+# Hexagonal Closest-Packed (HCP) | A non-cubic structure utilizing a repeating two-layer (ABAB) pattern.
+# Diamond Cubic | A complex, open-framework structure where each atom is bonded to four neighbors.
 Coordination Number | The total number of immediate neighbor atoms that a single central atom physically touches in a lattice.
 Corner Atom Fraction | An atom sitting on a unit cell corner; it is shared by 8 cells, contributing exactly $1/8$ of its volume to each.
 Face Atom Fraction | An atom sitting on a flat face; it is shared by 2 cells, contributing exactly $1/2$ of its volume to each.
