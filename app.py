@@ -189,21 +189,28 @@ init_state()
 # ---------------------------------------------------------------------------
 # 4. Header & Load Vocab Deck
 # ---------------------------------------------------------------------------
+logo_html = ""
 if os.path.exists(LOGO_PATH):
     with open(LOGO_PATH, "rb") as img_file:
         logo_b64 = base64.b64encode(img_file.read()).decode()
-    st.markdown(
-        f"""
-        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 0.25rem;">
-            <img src="data:image/jpeg;base64,{logo_b64}"
-                 style="height: 48px; width: auto; border-radius: 8px;" />
-            <h1 style="margin: 0; padding: 0;">Physics Lexicon Quiz</h1>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    logo_html = (
+        f'<img src="data:image/jpeg;base64,{logo_b64}" '
+        f'style="height: clamp(34px, 9vw, 48px); width: auto; border-radius: 8px; flex-shrink: 0;" />'
     )
 else:
-    st.title("⚛️ Physics Lexicon Quiz")
+    logo_html = '<span style="font-size: clamp(1.6rem, 7vw, 2.4rem); line-height: 1;">⚛️</span>'
+
+st.markdown(
+    f"""
+    <div style="display: flex; align-items: center; gap: clamp(10px, 2.5vw, 14px); margin-bottom: 0.25rem;">
+        {logo_html}
+        <h1 style="font-size: clamp(1.2rem, 5vw, 2.2rem); line-height: 1.15; margin: 0; padding: 0;">
+            Physics Lexicon Quiz
+        </h1>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 st.caption("Choose your units or days, read the definition, and pick the matching term!")
 
