@@ -1,11 +1,14 @@
 import os
 import glob
+import base64
 import random
 import streamlit as st
 
+LOGO_PATH = os.path.join(os.path.dirname(__file__), "cofo-logo.jpg")
+
 st.set_page_config(
     page_title="Physics Lexicon Quiz",
-    page_icon="⚛️",
+    page_icon=LOGO_PATH if os.path.exists(LOGO_PATH) else "⚛️",
     layout="centered",
     initial_sidebar_state="collapsed",
 )
@@ -164,7 +167,22 @@ init_state()
 # ---------------------------------------------------------------------------
 # 4. Load Vocab Deck
 # ---------------------------------------------------------------------------
-st.title("⚛️ Physics Lexicon Quiz")
+if os.path.exists(LOGO_PATH):
+    with open(LOGO_PATH, "rb") as img_file:
+        logo_b64 = base64.b64encode(img_file.read()).decode()
+    st.markdown(
+        f"""
+        <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 0.25rem;">
+            <img src="data:image/jpeg;base64,{logo_b64}"
+                 style="height: 48px; width: auto; border-radius: 8px;" />
+            <h1 style="margin: 0; padding: 0;">Physics Lexicon Quiz</h1>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+else:
+    st.title("⚛️ Physics Lexicon Quiz")
+
 st.caption("Choose your units, read the definition, and pick the matching term!")
 
 local_file = find_local_vocab_file()
